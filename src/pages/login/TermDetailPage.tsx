@@ -1,26 +1,10 @@
-import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { getTermDetails } from "@/services/auth";
-import { TermInfo } from "@/types/terms";
+import { useTermDetailsQuery } from "@/hooks/useTermsQuery";
 import ArrowLeftIcon from "@components/svgs/ArrowLeftIcon";
 
 const TermDetailPage = () => {
   const { termId } = useParams<{ termId: string }>();
-  const [termDetails, setTermDetails] = useState<TermInfo>();
-
-  const fetchData = async () => {
-    try {
-      const response = await getTermDetails(termId);
-      setTermDetails(response.data);
-      // console.log(response.data);
-    } catch (error) {
-      // console.log(error);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const { data: termDetails } = useTermDetailsQuery(termId);
 
   const handleBack = () => {
     window.history.back();

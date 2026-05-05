@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlignJustify, CalendarCheck } from "lucide-react";
-import { Category } from "@/types/category";
-import { getCategories } from "@/services/category";
+import { useCategoriesQuery } from "@/hooks/useCategoriesQuery";
 import ReadingGlassesIcon from "@components/svgs/ReadingGlassesIcon";
 import CategorySelector from "@components/expenseMap/CategorySelector";
 
@@ -29,7 +28,7 @@ const SearchContainer = ({ setSearchParams }: Props) => {
   const [isSearchBarOpen, setIsSearchBarOpen] = useState<boolean>(false);
   const [isDetailOpen, setIsDetailOpen] = useState<boolean>(false);
   const [showDetail, setShowDetail] = useState<boolean>(false);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const { data: categories = [] } = useCategoriesQuery(null, 0, "SPEND");
 
   const selectedCategoryName =
     categories.find((c) => c.categoryId === selectedCategory)?.categoryName ?? "전체";
@@ -48,20 +47,6 @@ const SearchContainer = ({ setSearchParams }: Props) => {
     setIsSearchBarOpen(true);
     setIsOpen(false);
   };
-
-  useEffect(() => {
-    // 컴포넌트가 마운트되면 카테고리 데이터 불러오기
-    const fetchCategories = async () => {
-      try {
-        const data = await getCategories(null, 0, "SPEND");
-        setCategories(data);
-      } catch (err) {
-        // console.error("카테고리 불러오기 실패", err);
-      }
-    };
-
-    fetchCategories();
-  }, []);
 
   return (
     <div className="absolute top-1 left-0 w-full z-10 px-4 py-2">

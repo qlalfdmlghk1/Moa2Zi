@@ -1,4 +1,5 @@
 import { useEffect, useState, FormEvent, ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import HandWriteField from "@/components/myAccountBook/HandWriteField";
 import SelectableItem from "@/components/myAccountBook/SelectableItem";
 import TimePicker from "@/components/myAccountBook/TimePicker";
@@ -7,7 +8,8 @@ import Finance from "@/components/svgs/category/FinanceIcon";
 import { Calendar } from "@/components/ui/calendar";
 import { DrawerClose } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { getCategories, getSubCategories } from "@/services/category";
+import { useCategoriesQuery } from "@/hooks/useCategoriesQuery";
+import { getSubCategories } from "@/services/category";
 import { postTransactions } from "@/services/transaction";
 import { getMemberAccounts, getMemberCards } from "@/services/finance";
 import { getBankInfo, getCardIssuerInfo } from "@/utils/getAssetInfo";
@@ -25,8 +27,12 @@ interface ExpenseHandWriteFieldProps {
   handleSave: () => void;
 }
 
+const STATIC_DATA_TTL = 1000 * 60 * 60;
+
 const ExpenseHandWriteField = ({ amount, handleSave }: ExpenseHandWriteFieldProps) => {
   const { data } = useUserInfo();
+  const queryClient = useQueryClient();
+  const { data: categoriesResponse } = useCategoriesQuery(null, 0, "SPEND");
   const [selectedField, setSelectedField] = useState<string | null>(null);
   const [transactionPlace, setTransactionPlace] = useState<string>("");
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<Category | null>(null);
@@ -68,7 +74,12 @@ const ExpenseHandWriteField = ({ amount, handleSave }: ExpenseHandWriteFieldProp
     setSelectedExpenseCategory(category);
 
     try {
-      const response = await getSubCategories(category.categoryId, 0, "SPEND");
+      const response = await queryClient.fetchQuery({
+        queryKey: ["categories", "subList", category.categoryId, 0, "SPEND"],
+        queryFn: () => getSubCategories(category.categoryId, 0, "SPEND"),
+        staleTime: STATIC_DATA_TTL,
+        gcTime: STATIC_DATA_TTL,
+      });
 
       setExpenseSubCategoryList(response[0].categoryList ?? []);
     } catch (error) {}
@@ -158,23 +169,17 @@ const ExpenseHandWriteField = ({ amount, handleSave }: ExpenseHandWriteFieldProp
   };
 
   useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const response = await getCategories(null, 0, "SPEND");
+    if (!categoriesResponse) return;
+    const categories = categoriesResponse.map(
+      (category: { categoryId: number; categoryName: string }) => ({
+        categoryId: category.categoryId,
+        categoryName: getCategoryName(category.categoryName),
+      }),
+    );
+    setExpenseCategoryList(categories);
+  }, [categoriesResponse]);
 
-        const categories = response.map(
-          (category: { categoryId: number; categoryName: string }) => ({
-            categoryId: category.categoryId,
-            categoryName: getCategoryName(category.categoryName),
-          }),
-        );
-
-        setExpenseCategoryList(categories);
-      } catch (error) {
-        // console.error("카테고리를 불러오는 데 실패했습니다:", error);
-      }
-    };
-
+  useEffect(() => {
     const fetchAccounts = async () => {
       try {
         const accounts = await getMemberAccounts();
@@ -203,7 +208,6 @@ const ExpenseHandWriteField = ({ amount, handleSave }: ExpenseHandWriteFieldProp
       }
     };
 
-    fetchCategories();
     fetchAccounts();
   }, [data]);
 

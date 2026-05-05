@@ -6,7 +6,7 @@ import Finance from "@/components/svgs/category/FinanceIcon";
 import { Calendar } from "@/components/ui/calendar";
 import { DrawerClose } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { getCategories } from "@/services/category";
+import { useCategoriesQuery } from "@/hooks/useCategoriesQuery";
 import { postTransactions } from "@/services/transaction";
 import { getMemberAccounts } from "@/services/finance";
 import { getBankInfo } from "@/utils/getAssetInfo";
@@ -40,6 +40,8 @@ const IncomeHandWriteField = ({ amount, handleSave }: IncomeHandWriteFieldProps)
   const [open, setOpen] = useState<boolean>(false);
 
   const numericAmount = parseInt(amount.replace(/\D/g, ""), 10) || 0;
+
+  const { data: categoriesResponse } = useCategoriesQuery(null, 0, "INCOME");
 
   // 입력 필드 클릭 시 해당 필드 선택
   const handleFieldClick = (field: string) => {
@@ -125,23 +127,17 @@ const IncomeHandWriteField = ({ amount, handleSave }: IncomeHandWriteFieldProps)
   };
 
   useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const response = await getCategories(null, 0, "INCOME");
+    if (!categoriesResponse) return;
+    const categories = categoriesResponse.map(
+      (category: { categoryId: number; categoryName: string }) => ({
+        categoryId: category.categoryId,
+        categoryName: getCategoryName(category.categoryName),
+      }),
+    );
+    setIncomeCategoryList(categories);
+  }, [categoriesResponse]);
 
-        const categories = response.map(
-          (category: { categoryId: number; categoryName: string }) => ({
-            categoryId: category.categoryId,
-            categoryName: getCategoryName(category.categoryName),
-          }),
-        );
-
-        setIncomeCategoryList(categories);
-      } catch (error) {
-        // console.error("카테고리를 불러오는 데 실패했습니다:", error);
-      }
-    };
-
+  useEffect(() => {
     const fetchAccounts = async () => {
       try {
         const accounts = await getMemberAccounts();
@@ -165,7 +161,6 @@ const IncomeHandWriteField = ({ amount, handleSave }: IncomeHandWriteFieldProps)
       }
     };
 
-    fetchCategories();
     fetchAccounts();
   }, []);
 

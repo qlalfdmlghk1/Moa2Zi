@@ -5,8 +5,8 @@ import { ArrowLeft, ChevronDown } from "lucide-react";
 import Transaction from "@/components/myAccountBook/Transaction";
 import TransactionSkeleton from "@/components/myAccountBook/TransactionSkeleton";
 import { useUserInfo } from "@/hooks/useUserInfo";
+import { useSubCategoriesQuery } from "@/hooks/useCategoriesQuery";
 import { getTransactions } from "@/services/transaction";
-import { getSubCategories } from "@/services/category";
 import { getKoreanDayOfWeek } from "@/constants/dayOfWeek";
 import {
   DropdownMenu,
@@ -25,7 +25,13 @@ const CategoryExpensePage = () => {
 
   const { data, isLoading } = useUserInfo();
   const [transactionData, setTransactionData] = useState<TransactionSummary | null>(null);
-  const [Category, setCategory] = useState<Category>();
+  const { data: subCategoriesData } = useSubCategoriesQuery(
+    categoryId ? parseInt(categoryId) : null,
+    0,
+    "SPEND",
+    !isLoading && !!data?.memberId,
+  );
+  const Category: Category | undefined = subCategoriesData?.[0];
   const [selectedSubCategoryId, setSelectedSubCategoryId] = useState<string>("");
   const year = transactionDate?.substring(0, 4);
   const month = transactionDate?.substring(4, 6);
@@ -54,24 +60,6 @@ const CategoryExpensePage = () => {
       // console.error("거래 내역 가져오기 실패", error);
     }
   };
-
-  const fetchSubCategories = async () => {
-    if (isLoading || !data?.memberId || !categoryId) return;
-
-    try {
-      const response = await getSubCategories(parseInt(categoryId), 0, "SPEND");
-
-      setCategory(response[0]);
-    } catch (error) {
-      // console.error("서브 카테고리 가져오기 실패", error);
-    }
-  };
-
-  useEffect(() => {
-    if (!isLoading && data?.memberId && categoryId) {
-      fetchSubCategories();
-    }
-  }, [isLoading, data]);
 
   useEffect(() => {
     fetchData();

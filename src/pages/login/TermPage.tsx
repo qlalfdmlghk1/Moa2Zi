@@ -1,28 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { getTerms } from "@/services/auth";
-import { Terms } from "@/types/terms";
+import { useTermsQuery } from "@/hooks/useTermsQuery";
 import CheckIcon from "@components/svgs/CheckIcon";
 import CommonButton from "@components/common/CommonButton";
 import { useAgreement } from "@/hooks/useAgreement";
 
 const TermPage = () => {
-  const [terms, setTerms] = useState<Terms[]>([]);
+  const { data: terms = [] } = useTermsQuery();
   const { setAgreement } = useAgreement();
-
-  const fetchData = async () => {
-    try {
-      const response = await getTerms();
-      setTerms(response.data);
-      // console.log(response);
-    } catch (error) {
-      // console.log(error);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
 
   const navigate = useNavigate();
 

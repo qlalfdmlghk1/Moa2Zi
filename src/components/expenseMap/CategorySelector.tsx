@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { getCategories } from "@/services/category";
-import { Category } from "@/types/category";
+import { useCategoriesQuery } from "@/hooks/useCategoriesQuery";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 
@@ -12,16 +11,8 @@ const CategorySelector = ({
   selectedCategory: number | null;
   setSelectedCategory: (id: number | null) => void;
 }) => {
-  const [categories, setCategories] = useState<Category[]>([]);
+  const { data: categories = [] } = useCategoriesQuery(null, 0, "SPEND");
   const [open, setOpen] = useState<boolean>(false);
-
-  useEffect(() => {
-    const fetch = async () => {
-      const data = await getCategories(null, 0, "SPEND");
-      setCategories(data);
-    };
-    fetch();
-  }, []);
 
   const selected = categories.find((c) => c.categoryId === selectedCategory);
 

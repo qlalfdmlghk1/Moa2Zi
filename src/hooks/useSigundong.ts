@@ -2,34 +2,52 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getDongList, getGugunList, getLocationByCodes, getSidoList } from "@/services/map";
 
-const STATIC_GEO_STALE_TIME = 1000 * 60 * 60;
+const STATIC_DATA_TTL = 1000 * 60 * 60;
+
+interface SidoItem {
+  sidoCode: number;
+  sidoName: string;
+}
+
+interface GugunItem {
+  gugunCode: number;
+  gugunName: string;
+}
+
+interface DongItem {
+  dongCode: number;
+  dongName: string;
+}
 
 export const useMoveMapByLocation = () => {
   const queryClient = useQueryClient();
 
   const getSidoName = async (sidoCode: number) => {
-    const sidoList = await queryClient.fetchQuery({
+    const sidoList = await queryClient.fetchQuery<SidoItem[]>({
       queryKey: ["sidoList"],
       queryFn: getSidoList,
-      staleTime: STATIC_GEO_STALE_TIME,
+      staleTime: STATIC_DATA_TTL,
+      gcTime: STATIC_DATA_TTL,
     });
     return sidoList.find((s) => s.sidoCode === sidoCode)?.sidoName || "";
   };
 
   const getGugunName = async (sidoCode: number, gugunCode: number) => {
-    const gugunList = await queryClient.fetchQuery({
+    const gugunList = await queryClient.fetchQuery<GugunItem[]>({
       queryKey: ["gugunList", sidoCode],
       queryFn: () => getGugunList(sidoCode),
-      staleTime: STATIC_GEO_STALE_TIME,
+      staleTime: STATIC_DATA_TTL,
+      gcTime: STATIC_DATA_TTL,
     });
     return gugunList.find((g) => g.gugunCode === gugunCode)?.gugunName || "";
   };
 
   const getDongName = async (gugunCode: number, dongCode: number) => {
-    const dongList = await queryClient.fetchQuery({
+    const dongList = await queryClient.fetchQuery<DongItem[]>({
       queryKey: ["dongList", gugunCode],
       queryFn: () => getDongList(gugunCode),
-      staleTime: STATIC_GEO_STALE_TIME,
+      staleTime: STATIC_DATA_TTL,
+      gcTime: STATIC_DATA_TTL,
     });
     return dongList.find((d) => d.dongCode === dongCode)?.dongName || "";
   };
