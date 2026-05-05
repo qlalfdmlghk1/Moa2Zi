@@ -15,8 +15,8 @@
 ### 1. 서버/클라이언트 상태 분리 — Zustand + React Query 하이브리드
 
 - **문제:** 사용자 인증 상태, API 캐싱, 폼 상태가 한 곳에 뒤섞이면 리렌더링 범위가 넓어지고 캐시 무효화 로직이 복잡해진다.
-- **해결:** Zustand는 인증 플래그 하나만 관리하고, 서버 데이터는 전부 React Query에 위임하여 `staleTime` 기반 캐싱과 자동 리페치를 활용했다.
-- **효과:** 전역 상태 스토어가 1개로 유지되어 상태 추적이 단순해졌고, 서버 데이터는 자동 동기화되어 수동 리페치 코드가 불필요해졌다.
+- **해결:** Zustand는 인증 플래그 하나만 관리하고, 서버 데이터는 React Query에 위임했다. 전역 default(staleTime 5분)을 baseline으로 두고, 데이터 특성별로 staleTime/gcTime을 차등 설계했다 — 정적 데이터(카테고리·약관·행정구역)는 `gcTime ≥ staleTime` 원칙에 따라 1시간으로 동기화하고, 사용자 정보는 staleTime 0 + `refetchOnWindowFocus`로 항상 최신을 보장했다.
+- **효과:** 전역 상태 스토어가 1개로 유지되어 상태 추적이 단순해졌고, 정적 데이터는 페이지를 떠났다 돌아와도 캐시가 살아있어 불필요한 재요청이 제거되었다.
 
 ### 2. 토큰 자동 갱신 인터셉터 — Axios + axios-auth-refresh
 
@@ -124,16 +124,34 @@ src/
 
 ## 3. 상태 관리 전략
 
-> **핵심:** 클라이언트 상태(Zustand)와 서버 상태(React Query)를 명확히 분리하여 각각의 장점을 극대화한다.
+> **핵심:** 클라이언트 상태(Zustand)와 서버 상태(React Query)를 명확히 분리하고, 데이터 특성에 따라 캐시 정책을 차등 적용한다.
 
 | 상태 유형 | 관리 도구 | 예시 |
 |-----------|-----------|------|
-| 서버 데이터 캐싱 | React Query | 거래 내역, 통계, 친구 목록 |
-| 토큰 캐싱 | React Query | `["accessToken"]` 키로 캐시 |
+| 서버 데이터 캐싱 | React Query (`useQuery`) | 사용자 정보, 카테고리, 약관, 행정구역 |
+| 동적 캐시 fetch | React Query (`fetchQuery`) | 이벤트 핸들러 안의 캐싱 (지도 좌표 변환 등) |
+| 토큰 캐싱 | React Query (`setQueryData`) | `["accessToken"]` 키로 캐시 |
+| 클라이언트 플래그 | React Query (`setQueryData`) | `["agreement"]`, `["verification"]` |
 | 인증 플래그 | Zustand | `isLoggedIn` (boolean) |
 | UI 로컬 상태 | useState | 모달 열림, 폼 입력값 |
 
-React Query는 `staleTime: 10분`을 기본값으로 설정하여 불필요한 재요청을 줄이고, `refetchOnWindowFocus`로 탭 전환 시 최신 데이터를 자동 반영한다.
+### React Query 캐시 정책
+
+전역 default를 안전한 baseline(`staleTime: 5분`)으로 두고, 데이터 특성에 따라 개별 query에서 오버라이드했다.
+
+| 영역 | staleTime | gcTime | 적용 위치 | 의도 |
+|------|-----------|--------|-----------|------|
+| **전역 default** | 5분 | 5분 (기본) | `lib/queryClient.ts` | 신규 query의 안전한 baseline |
+| **사용자 정보** | 0 | 5분 | `useUserInfo.ts` | `refetchOnWindowFocus`와 결합한 stale-while-revalidate |
+| **카테고리** (수입/지출/서브) | 1시간 | 1시간 | `useCategoriesQuery.ts` | 정적 데이터, 변경 빈도 거의 0 |
+| **약관** (목록/상세) | 1시간 | 1시간 | `useTermsQuery.ts` | 정적 데이터, 회원가입 흐름 반복 참조 |
+| **행정구역** (시/구/동) | 1시간 | 1시간 | `useSigundong.ts` | 정적 데이터, 단계별 탐색 시 캐시 hit 활용 |
+
+**설계 원칙:**
+
+1. **`gcTime ≥ staleTime` 강제** — 정적 데이터는 한 변수(`STATIC_DATA_TTL`)로 묶어 두 값을 동기화. staleTime이 살아있는데 캐시가 GC되어 버리는 모순을 방지한다.
+2. **단일 QueryClient 인스턴스** — `main.tsx`에서 새 인스턴스를 만들지 않고 `lib/queryClient`를 재사용. 5개 모듈(인터셉터·STOMP·라우트가드·설정·HTTP)이 모두 같은 캐시를 공유한다.
+3. **fetchQuery로 hook 규칙 우회** — 이벤트 핸들러처럼 `useQuery`를 못 쓰는 곳은 `queryClient.fetchQuery`로 캐싱 레이어만 도입.
 
 Zustand 스토어는 인증 상태 하나만 관리하여 전역 상태의 복잡도를 최소화했다.
 
@@ -267,7 +285,7 @@ useGeoAlert
 |------|-------------|
 | **React 18 + Vite** | SWC 기반 빠른 HMR로 모바일 UI 개발 이터레이션 속도 향상 |
 | **Zustand** | 인증 플래그 하나만 관리하므로 Redux 대비 보일러플레이트가 불필요 |
-| **React Query** | 서버 상태 캐싱·자동 리페치·staleTime으로 네트워크 요청 최적화 |
+| **React Query** | 데이터 특성별 staleTime/gcTime 차등 적용으로 네트워크 요청 최적화. 정적 데이터는 1시간 캐싱, 사용자 정보는 stale-while-revalidate 패턴 |
 | **axios-auth-refresh** | 401 응답 시 자동 갱신 + 원래 요청 재시도를 선언적으로 처리 |
 | **STOMP + SockJS** | 브라우저 호환성(SockJS 폴백)과 토픽 기반 Pub/Sub(STOMP) 동시 확보 |
 | **Naver Maps API** | 국내 서비스 대상으로 한국 지도 정확도와 주소 API가 우수 |
